@@ -7,69 +7,106 @@ description: 'T3 Gemstone O1 kartlarında Zenoh ile noktadan noktaya ve ağ üze
 
 ### Nedir?
 
-Zenoh Rust programlama dili ile geliştirilmiş bir haberleşme protokolü / ara katman(middleware) yazılımıdır. İşlem gücü düşük olan mikrokontrolcüler için C programlama dili ile geliştirilmiş bir versiyonu da mevcuttur. Farklı haberleşme ve veri yönetimi ihtiyaçlarını publisher/subscriber, request/response, query/storage düşük bir gecikme ve minimum ek yük(overhead) ile çalışma imkanı sağlayan tek bir arayüz(API) altında toplamaktadır.
+Zenoh, referans uygulaması Rust ile yazılmış bir haberleşme protokolü ve ara katman yazılımı (middleware) yığınıdır. C
+dilindeki `zenoh-pico` uygulaması ise mikrodenetleyicileri ve diğer kaynak kısıtlı cihazları hedefler. Zenoh;
+publisher/subscriber, request/response ve query/storage gibi farklı haberleşme ve veri yönetimi ihtiyaçlarını, düşük
+gecikmeyle ve minimum ağ yüküyle (wire overhead) çalışan tek bir arayüz (API) altında bir araya getirir.
 
 ### Neden?
 
-Zenoh, geliştirildiği dilin doğası sebebiyle bellek sızıntılarına karşı daha korumalı bir yapı sunar, bu da geliştiricinin yoğun bir şekilde doğrudan bellek adreslerine erişerek geliştirme yaptığı bir ortamda çok daha güvenli bir geliştirme imkanı sağlar. Zenoh asenkron(asynchronous) ve aracısız (brokerless) mimari seçenekleri sunar, bu sayede mevcut senaryoya göre uygun yöntem seçerek verim elde edebilirsiniz.
+Zenoh'un referans uygulaması, derleme zamanında bellek güvenliğini zorunlu kılan Rust ile yazılmıştır. Bu sayede doğrudan
+bellek adresleriyle çalışırken sık görülen birçok tanımsız davranış (undefined behaviour) sınıfı (use-after-free, data
+race) baştan engellenir. Bu garantinin yalnızca Rust uygulaması için geçerli olduğunu unutmayın: `zenoh-pico` C ile
+yazıldığı için orada bellek güvenliği disiplini uygulama geliştiricisinin sorumluluğunda kalır.
+
+Dil düzeyindeki güvenliğin ötesinde Zenoh, tasarım gereği broker gerektirmez (brokerless). Düğümler (nodes) birbirlerini
+doğrudan keşfeder (multicast scouting veya yapılandırılmış endpoint'ler aracılığıyla) ve veriyi eşler arası
+(peer-to-peer) değiş tokuş eder; dolayısıyla devreye alınacak, boyutlandırılacak ya da yedeklenecek merkezi bir broker
+yoktur. Bu ödünleşim (trade-off), bir robot ve üzerindeki sensörler gibi küçük ve dinamik kurulumlarda karşılığını verir.
 
 ### Nasıl?
 
-Zenoh robotik projelerinde, farklı donanımlar ve yazılımlar arasında bir haberleşme sağlamak için kullanılabilir. Örneğin; kamera sensörü, T3 Gemstone kartı ve kart içerisinde çalışan bir lokal görüntü işleme modelinin olduğu bir senaryo düşünelim. Bu senaryoda, kameranın gönderdiği verileri /camera şeklinde bir topic(başlık) verisi halinde ağa yayınlayıp, lokal görüntü işleme modelinin bu başlığa abone olarak veriyi kullanması sağlanabilir.
+Robotik projelerde Zenoh, farklı donanım ve yazılım bileşenleri arasında haberleşme sağlamak için kullanılabilir.
+Örneğin bir kamera sensörü, bir T3 Gemstone kartı ve kart üzerinde çalışan yerel bir görüntü işleme modeli içeren bir
+senaryo düşünelim. Bu senaryoda kameranın gönderdiği veri, ağa `/camera` adlı bir topic olarak yayınlanabilir (publish)
+ve yerel görüntü işleme modeli, veriyi tüketmek için bu topic'e abone olabilir (subscribe).
 
-<Frame caption="Zenoh'un, kamera sensörü ile T3 Gemstone kartındaki lokal subscriber modeli arasında veriyi nasıl yönlendirdiği.">
+<Frame caption="Zenoh'un, T3 Gemstone kartındaki kamera sensörü ile yerel bir subscriber model arasında veriyi nasıl yönlendirdiği.">
   <img src="/images/zenoh_working_logic_simplified_tr.png" />
 </Frame>
 
 ## 1. Genel Bakış
 
-Bu kılavuz, `zenoh-pico` implementasyonu kullanılarak T3 Gemstone O1 kartlarında [Zenoh](https://zenoh.io) pub/sub
-haberleşmesinin nasıl kurulacağını anlatır.
+Bu kılavuz, `zenoh-pico` uygulamasını kullanarak T3 Gemstone O1 kartlarında [Zenoh](https://zenoh.io) pub/sub
+haberleşmesinin nasıl kurulacağını açıklar.
 
-- **Bölüm 1**, aynı kart üzerindeki R5F ve A53 çekirdeklerinin IPC (`rpmsg`) üzerinden birbiriyle haberleşebilmesi
-için Zenoh'un R5F (gerçek zamanlı çekirdek) ve Linux tarafı binary dosyalarının derlenmesini ve dağıtılmasını kapsar.
-- **Bölüm 2**, bu kurulumu WiFi ağı üzerinden bir zincir haberleşme senaryosuna genişletir ve birden fazla kartı
-Zenoh router'ları aracılığıyla birbirine bağlar.
+- **Bölüm 1**, tek bir karttaki R5F ve A53 çekirdeklerinin IPC (`rpmsg`) üzerinden birbirleriyle haberleşebilmesi için
+Zenoh'un R5F (gerçek zamanlı çekirdek) ve Linux tarafı ikili dosyalarının (binaries) derlenmesini ve yüklenmesini kapsar.
+- **Bölüm 2**, bu kurulumu, her kartın R5F çekirdeğinin diğerlerine sıradan bir IP ağı üzerinden Zenoh router'ları
+aracılığıyla eriştiği çok kartlı bir zincir senaryosuna genişletir.
+
+Bu kılavuz boyunca kullanılan terimler:
+
+| Terim | Anlamı |
+| --- | --- |
+| **A53 / Linux tarafı** | Linux çalıştıran dört çekirdekli Cortex-A53 kümesi. `zenohd`, CLI örnekleri ve `rpmsg_net.ko` burada çalışır. |
+| **R5F / gerçek zamanlı taraf** | FreeRTOS ve lwIP çalıştıran Cortex-R5F çekirdeği. `zenoh-pico` firmware'ini (`.out`) çalıştırır. |
+| **`rp0`** | R5F tarafındaki lwIP ağ arayüzü. |
+| **`rpmsg0`** | `rpmsg_net.ko` tarafından Linux üzerinde oluşturulan sanal Ethernet arayüzü. |
+| **Firmware** | `remoteproc` aracılığıyla yüklenen R5F `.out` ikili dosyası. |
+
+<Note>
+Bu kılavuzda kullanılan örnekler, `zenoh-pico/examples/ti_am67a/` altında bulunan ve `build/examples/` içine derlenen
+örneklerdir.
+</Note>
 
 ## 2. Ön Koşullar
 
-Aşağıdaki bağımlılıkların belirtilen tam sürümlerle kurulu olduğundan emin olun:
+Aşağıdaki bağımlılıkları yükleyin. Aşağıda listelenen sürümlerin kullanılması önemle tavsiye edilir; TI araçlarının diğer
+sürümleri bu kılavuz tarafından doğrulanmamıştır.
 
 - **MCU+ SDK (J722S)**: 11.02.01 — [İndir](https://www.ti.com/tool/PROCESSOR-SDK-J722S?keyMatch=J722S&tisearch=universal_search&cf-designResources=Software%20design#downloads)
 - **TI ARM Clang**: 3.2.2.LTS — [İndir](https://www.ti.com/tool/ARM-CGT?keyMatch=ARM%20CGT%20CLANG&tisearch=universal_search&cf-designResources=Software%20design#downloads)
 - **TI SysConfig**: ≥ 1.26.2 (test edilen: 1.28.0) — [İndir](https://www.ti.com/tool/SYSCONFIG?keyMatch=TI%20Sysconfig&tisearch=universal_search&cf-designResources=Software%20design#downloads)
-- **CMake**: ≥ 3.20
+- **CMake**: ≥ 3.14 (`zenoh-pico`'nun kabul ettiği minimum sürüm); 3.20 veya daha yenisi önerilir
 
 <Note>
-TI MCU+ SDK, ARM Clang ve SysConfig araçları Texas Instruments'ın resmi web sitesinden indirilebilir. ARM Clang ve
-SysConfig için bağımsız (standalone) kurulum dosyaları mevcutken, MCU+ SDK indirilen tar.gz arşivinden doğrudan
-çıkarılabilir. Varsayılan kurulum dizini `/opt/ti`'dir.
+TI MCU+ SDK, ARM Clang ve SysConfig araçları Texas Instruments'ın resmi web sitesinden indirilir. ARM Clang ve SysConfig
+bağımsız yükleyiciler (standalone installers) olarak sunulurken, MCU+ SDK indirilen `tar.gz` arşivinden doğrudan
+çıkarılabilir. Varsayılan kurulum yolu `/opt/ti` dizinidir.
 </Note>
 <Note>
-Henüz indirmediyseniz SDK'yı indirin: [docs.t3gemstone.org/en/sdk/introduction](https://docs.t3gemstone.org/en/sdk/introduction)
+SDK'yı henüz yüklemediyseniz buradan başlayın: [docs.t3gemstone.org/en/sdk/introduction](https://docs.t3gemstone.org/en/sdk/introduction)
 </Note>
 <Warning>
-Bu kılavuzun oluşturulmasında kullanılan bilgisayar Ubuntu 22.04 üzerinde çalışıyordu.
+Bu kılavuz Ubuntu 22.04 üzerinde hazırlanmış ve test edilmiştir.
 </Warning>
 
-## 3. Bölüm 1: IPC Üzerinden Noktadan Noktaya Haberleşme
+## 3. Bölüm 1: rpmsg Bağlantısı Üzerinden 2 Düğümlü Haberleşme
 
-### 3.1. zenoh-pico Kaynak Kodunun İndirilmesi
+Bu bölüm boyunca "haberleşme", iki IP uç noktasının — R5F üzerindeki `rp0` ve Linux üzerindeki `rpmsg0` — UDP
+datagramları alışverişi yapması anlamına gelir. rpmsg bağlantısı noktadan noktaya (point-to-point) bir bağlantıdır, ancak
+üzerindeki trafik sıradan UDP multicast olduğundan Zenoh'un olağan keşif mekanizması yine geçerlidir.
 
-Zenoh'un kaynak dosyalarını `[ust_dizinin_konumu]/sdk` dizinine indirin. Bu dizini kaynak dosyalarını
-barındırmak ve derlemek için kullanacağız.
+### 3.1. zenoh-pico Kaynak Kodunu İndirme
+
+zenoh-pico'yu SDK üst klasörünüzün `sdk` dizinine klonlayın. Bu dizin daha sonra derleme konteynerine bağlanır (mount);
+bu yüzden tüm depoları (repositories) bunun altında yan yana tutun.
 
 ```bash
-cd [ust_dizinin_konumu]/sdk
+cd /path/to/your/sdk-parent/sdk
 git clone https://github.com/t3gemstone/zenoh-pico
 cd zenoh-pico
 ```
 
-### 3.2. IPC Modu için Derleme Adımları (Ana Bilgisayar Üzerinde)
+#### 3.1.1. SysConfig Dosyalarını Oluşturma
 
-Bu adımlar, Zenoh'un IPC modu için R5F firmware binary dosyalarının nasıl derleneceğini ayrıntılı olarak anlatır.
+SysConfig; R5F pin ve çevre birimi (peripheral) yapılandırmasını, ayrıca linker ve sürücü kurulum dosyalarını bir
+`.syscfg` tanımından üretir. IPC modu, varsayılan `example.syscfg` yerine `example_ipc.syscfg` kullanır; çünkü IPC
+modunda Ethernet PHY devre dışı bırakılır (bypass) ve çerçeveler (frames) bunun yerine RPMsg üzerinden taşınır.
 
-#### 3.2.1. SysConfig Dosyalarının Oluşturulması
+Bu adım **normal kullanımda isteğe bağlıdır**: CMake `sysconfig_cli.sh` dosyasını otomatik olarak bulur ve bu dosyaları
+`cmake --build` sırasında yeniden üretir. Komutu yalnızca SysConfig algılanan yolların dışında kuruluysa elle çalıştırın.
 
 ```bash
 /opt/ti/sysconfig_1.28.0/sysconfig_cli.sh \
@@ -78,7 +115,17 @@ Bu adımlar, Zenoh'un IPC modu için R5F firmware binary dosyalarının nasıl d
   examples/ti_am67a/example_ipc.syscfg
 ```
 
-#### 3.2.2. CMake Yapılandırması
+Kurulumunuz başka bir yerdeyse, CMake'i `-DSYSCONFIG_CLI=/path/to/sysconfig_cli.sh` ile oraya yönlendirin.
+
+### 3.2. IPC Modu için Derleme Adımları (Ana Makinede)
+
+Bu adımlar yalnızca R5F firmware'ini üretir. Linux tarafı ikili dosyaları 3.4 bölümünde ayrıca derlenir.
+
+`-DZENOH_TI_AM67A_IPC=ON` bayrağı derlemeyi IPC moduna geçiren şeydir: CPSW Ethernet başlatması yerine
+`zenoh_net_init_rpmsg.c` dosyasını seçer; böylece firmware, PHY kullanmak yerine RPMsg destekli bir lwIP arayüzü (`rp0`)
+ayağa kaldırır.
+
+#### 3.2.1. CMake Yapılandırması
 
 ```bash
 cmake -B build \
@@ -87,31 +134,33 @@ cmake -B build \
   -DZP_PLATFORM=ti_am67a \
   -DZENOH_TI_AM67A_IPC=ON \
   -DBUILD_EXAMPLES=ON \
+  -DBATCH_MULTICAST_SIZE=128 \
   -DCMAKE_BUILD_TYPE=Release
 ```
 
-#### 3.2.3. Derleme
+#### 3.2.2. Derleme
 
 ```bash
 cmake --build build --target examples -j$(nproc)
 ```
 
-### 3.3. rpmsg_net Kernel Modüllerinin Derlenmesi (Konteyner İçinde)
+### 3.3. rpmsg_net Çekirdek Modüllerini Derleme (Derleme Konteynerinde)
 
-Remote Processor Messaging (rpmsg) framework'ü, Linux çalıştıran A53 çekirdeklerinin, R5F çekirdekleri gibi
-coprocessor'lerle paylaşımlı bellek üzerinden haberleşmesine olanak tanır. Daha fazla bilgi için resmi kernel
-dokümantasyonuna bakabilirsiniz: [docs.kernel.org/staging/rpmsg.html](https://docs.kernel.org/staging/rpmsg.html)
+Remote Processor Messaging (rpmsg) çerçevesi (framework), Linux çalıştıran ana işlemcinin paylaşımlı bellek aracılığıyla
+yardımcı işlemcilerle (R5F çekirdekleri gibi) haberleşmesine olanak tanır. Daha fazla ayrıntı için resmi çekirdek
+dokümantasyonuna göz atın: [docs.kernel.org/staging/rpmsg.html](https://docs.kernel.org/staging/rpmsg.html)
 
-Bu adımlar, T3 Gemstone O1 hedef kartı için rpmsg_net kernel modüllerinin nasıl çapraz derleme yapılacağını kapsar.
-Sadece header dosyaları için modülleri doğrudan kart üzerinde derlemek çok uzun sürdüğünden, çapraz derleme yöntemi
-tercih edilir. T3 Gemstone O1'in 6.12.24-ti kernel'inin derlendiği ortamı birebir yeniden oluşturarak, hedef kart ile
-sürüm çakışmalarının önüne geçilir.
+Bu adımlar, rpmsg_net çekirdek modüllerinin T3 Gemstone O1 hedef kartı için nasıl çapraz derleneceğini (cross-compile)
+anlatır. Çapraz derleme tercih edilir; çünkü çekirdek modüllerini yalnızca başlık dosyaları (headers) için kart üzerinde
+yerel olarak derlemek zaman açısından çok pahalıdır. Gemstone O1'in 6.12.24-ti çekirdeğinin derlendiği ortamı birebir
+kopyalayarak, hedefin çekirdeğiyle sürüm çakışmalarından kaçınırız.
 
-#### 3.3.1. Derleme Ortamının Hazırlanması
+#### 3.3.1. Derleme Ortamını Hazırlama
 
-Öncelikle, konteynerin içine girin:
+Önce derleme konteynerine girin:
+
 ```bash
-cd [ust_dizinin_konumu]/sdk
+cd /path/to/your/sdk-parent/sdk
 devbox shell
 task box
 m:oeinit t3-gem-o1
@@ -119,86 +168,90 @@ bitbake -c devshell virtual/kernel
 ```
 
 <Note>
-Bu işlem, ilk çalıştırmada uzunca bir süre alabilir.
+Bu başlatma işlemi ilk çalıştırmada uzun sürebilir.
 </Note>
 
-#### 3.3.2. .config Dosyasının Elde Edilmesi (Hedef Kart Üzerinde)
+#### 3.3.2. .config Dosyasını Edinme (Hedef Kartta)
 
-Aşağıdakini T3 Gemstone O1 hedef kartı üzerinde çalıştırın:
+Aşağıdakini T3 Gemstone O1 hedef kartında çalıştırın:
 
 ```bash
 zcat /proc/config.gz > running.config
 ```
 
-Bu komut, mevcut kernel yapılandırmasını bir `running.config` dosyasına aktarır. Bu dosyayı ana bilgisayarınıza
-aktarın (örneğin SCP, SSH veya bir USB bellek ile).
+Bu komut, çalışan çekirdeğin yapılandırmasını `running.config` dosyasına çıkarır. Bu dosyayı ana makinenize aktarın
+(örneğin SCP, SSH veya bir USB bellek aracılığıyla).
 
-Aktarım tamamlandıktan sonra, bu dosyayı SDK klasörünüzün içine kopyalayın. SDK klasörü, Distrobox konteynerinize `distrobox:workdir` olarak doğrudan bağlanmıştır. Bu sayede dosya, tekrar kopyalamaya gerek
-kalmadan konteyner içinden anında erişilebilir olur.
+Aktardıktan sonra bu dosyayı SDK klasörünüzün içine kopyalayın. SDK klasörü, Distrobox konteynerinize
+`distrobox:workdir` olarak doğrudan bağlandığından, dosyaya konteynerin içinden ek bir kopyalama yapmadan hemen
+erişilebilir.
 
-#### 3.3.3. Linux Kernel Header Dosyalarının Derlenmesi (Konteyner İçinde)
+#### 3.3.3. Linux Çekirdek Başlıklarını Edinme (Devshell Terminalinde)
 
-`distrobox:workdir` içinde, belirli kernel branch'ini doğrudan klonlayın:
+`distrobox:workdir` konteynerinin içinde, kart imajının kullandığı çekirdek dalını (branch) birebir klonlayın. Bir sonraki
+adım bu ada atıfta bulunduğundan, `linux` adlı bir dizine klonlayın ve bu adı koruyun:
 
 ```bash
-git clone --depth 1 -b v6.12.24-ti-arm64-r43-t3-gem-o1 https://github.com/t3gemstone/linux.git
+cd /home/workdir
+git clone --depth 1 -b v6.12.24-ti-arm64-r43-t3-gem-o1 https://github.com/t3gemstone/linux.git linux
 cd linux
 ```
 
-(`running.config` dosyasının `distrobox:workdir` kök dizininde bulunduğunu varsayarak) şunu çalıştırın:
+`running.config` dosyasının `distrobox:workdir` içinde (yani `linux` dizininin üst dizininde) olduğunu varsayarak onu
+kopyalayın:
 
 ```bash
 cp ../running.config .config
 ```
 
-Kernel header dosyalarını derlemeye devam edin:
+Derleme konteyneri, Yocto çekirdek derleme ağacını gösteren birkaç `KBUILD_*` değişkenini dışa aktarır (export).
+Başlıkları yerel olarak hazırlamadan önce bunların kaldırılması gerekir; aksi halde `make` yanlış çıktı dizinini yeniden
+kullanır:
 
 ```bash
-env | grep -i kbuild
+env | grep -i kbuild   # konteynerin dışa aktardıklarını incele (yalnızca teşhis amaçlı)
 unset KBUILD_OUTPUT
+```
+
+Ardından başlıkları hazırlayın:
+
+```bash
 make ARCH=arm64 olddefconfig
 make ARCH=arm64 modules_prepare
 ```
 
-#### 3.3.4. rpmsg_net'in Derlenmesi
+#### 3.3.4. rpmsg_net Derleme
 
-Bu komutları `distrobox:workdir` kök dizininde çalıştırın:
+Bu komutları `distrobox:workdir` içinde çalıştırın:
 
 ```bash
 git clone https://github.com/t3gemstone/rpmsg-net
 cd rpmsg-net
-make ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE KERNEL_SRC=/home/workdir/linux-6.12.24-ti-arm64-r43-t3-gem-o1 KBUILD_MODPOST_WARN=1
+make ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE KERNEL_SRC=/home/workdir/linux KBUILD_MODPOST_WARN=1
 ```
 
-Önceki komut toolchain yol sorunları nedeniyle başarısız olursa, açık yolu kullanın:
+`KERNEL_SRC`, 3.3.3 bölümünde hazırlanan ağaca (`/home/workdir/linux`) işaret etmelidir. `KBUILD_MODPOST_WARN=1`, modül
+son işleme (post-processing) adımındaki eksik sembol uyarılarını uyarı seviyesine düşürür; bu gereklidir çünkü R5F tarafı
+sembolleri bağlama (link) zamanında değil, çalışma zamanında çözülür.
+
+Önceki komut araç zinciri yolu (toolchain pathing) nedeniyle başarısız olursa, bunun yerine Yocto çekirdek derleme
+ağacının açık yolunu kullanın:
 
 ```bash
-make ARCH=arm64 CROSS_COMPILE=aarch64-gemstone-linux-musl- -C /home/workdir/build/tmp-musl/work/t3_gem_o1-gemstone-linux-musl/linux-t3-gem-o1-rt/6.12.24+git/build M=$(pwd) modules
+make ARCH=arm64 CROSS_COMPILE=aarch64-gemstone-linux-musl- \
+  -C /home/workdir/build/tmp-musl/work/t3_gem_o1-gemstone-linux-musl/linux-t3-gem-o1-rt/6.12.24+git/build \
+  M=$(pwd) modules
 ```
 
-İşlem tamamlandığında, `rpmsg_net.ko` modülü oluşturulacaktır.
+İşlem tamamlandığında `rpmsg_net.ko` modülü üretilir.
 
-### 3.4. Zenoh'un Linux Tarafı için Derlenmesi (Konteyner İçinde)
+### 3.4. Linux Tarafı için Zenoh Derleme (Derleme Konteynerinde)
 
-Bu adımlar, Zenoh çalıştırılabilir dosyalarının (executable) A53 çekirdeği için nasıl çapraz derleme yapılacağını
-ayrıntılı olarak anlatır.
+Bu adımlar, Zenoh çalıştırılabilir dosyalarının A53 çekirdeği için nasıl çapraz derleneceğini ayrıntılı olarak anlatır.
 
-#### 3.4.1. Multicast Buffer Ayarı
+#### 3.4.1. CMake Yapılandırması
 
-IPC üzerinde packet fragmentation ve haberleşme hatalarını önlemek için, `zenoh-pico/CMakeLists.txt` içindeki bir
-yapılandırma parametresinin değiştirilmesi gerekir. Aşağıdaki satırı bulun:
-
-```cmake
-set(BATCH_MULTICAST_SIZE 2048 CACHE STRING "Use this to override the maximum multicast batch size")
-```
-
-`2048` değerini `128` olarak değiştirin.
-
-Zenoh'taki varsayılan multicast batch size 2048 byte'tır. Ancak rpmsg0 arayüzünün Maximum Transmission Unit (MTU) değeri 479 byte ile sınırlıdır (kart üzerinde 'ip a' komutu çalıştırılarak görülebilir). Batch size bu MTU değerini aşarsa, paketler düşürülür veya parçalanır. Batch size'ı 128'e indirmek, tüm veri yüklerinin MTU sınırı içine güvenle sığmasını sağlar.
-
-#### 3.4.2. CMake Yapılandırması
-
-Bu komutları `distrobox:workdir` konteynerinde çalıştırın:
+Bu komutları `distrobox:workdir` konteynerinden çalıştırın:
 
 ```bash
 cd zenoh-pico
@@ -211,21 +264,33 @@ cmake -B build_linux_aarch64 \
   -DBUILD_EXAMPLES=ON \
   -DBUILD_SHARED_LIBS=OFF \
   -DCMAKE_EXE_LINKER_FLAGS="-static" \
+  -DBATCH_MULTICAST_SIZE=128 \
   -DZP_PLATFORM=linux
 ```
 
-#### 3.4.3. Derleme
+Yukarıdaki `unset`, Yocto ortamının dışa aktardığı `CFLAGS`/`CC` değişkenlerini kaldırır; bunlar aksi halde CMake'in
+seçtiği derleyiciyi ve bayrakları geçersiz kılardı.
+
+<Warning>
+Hedef kök dosya sistemi (root filesystem) **musl** ile derlenmiştir; ancak yukarıda kullanılan derleyici olan
+`aarch64-linux-gnu-gcc`, **glibc**'ye bağlanır. `-DCMAKE_EXE_LINKER_FLAGS="-static"` bayrağı tam da bu uyumsuzluğu
+önlemek için vardır: ortaya çıkan ikili dosyalar tamamen statik olmalıdır. Bu bayrağı çıkarırsanız, ikili dosyalar kartta
+bir yükleyici (loader) hatasıyla başlatılamaz.
+</Warning>
+
+#### 3.4.2. Derleme
 
 ```bash
 cmake --build build_linux_aarch64 --target examples -j$(nproc)
 ```
 
-Bu komutlar, gerekli binary dosyalarını `build_linux_aarch64/examples` dizininde oluşturacaktır.
+Bu komutlar gerekli ikili dosyaları `build_linux_aarch64/examples` dizininde üretir.
 
-### 3.5. Derlenen Binary Dosyalarının Hedefe Aktarılması (Ana Bilgisayar Üzerinde)
+### 3.5. Derlenen İkili Dosyaları Hedefe Dağıtma (Ana Makinede)
 
-Daha önce belirtildiği gibi, `distrobox:workdir` dizini ana bilgisayarınızdaki SDK klasörüne doğrudan bağlanmıştır. Derlenen binary dosyalarını ana bilgisayarınızda bulup SCP veya tercih ettiğiniz bir yöntemle hedef karta
-aktarabilirsiniz. Aşağıdaki dosyaları aktarın:
+Daha önce belirtildiği gibi, `distrobox:workdir` dizini ana makinenizdeki SDK klasörüne doğrudan bağlanmıştır. Derlenen
+ikili dosyaları ana makinenizde bulun ve SCP veya tercih ettiğiniz başka bir yöntemle hedef karta aktarın. Aşağıdaki
+dosyaları yükleyin:
 
 **Zenoh R5F Firmware**
 - `zenoh-pico/build/examples/ti_am67a/z_pub.out`
@@ -233,38 +298,37 @@ aktarabilirsiniz. Aşağıdaki dosyaları aktarın:
 **Zenoh A53 Çalıştırılabilir Dosyası**
 - `zenoh-pico/build_linux_aarch64/examples/z_sub`
 
-**rpmsg_net Kernel Modülleri**
+**rpmsg_net Çekirdek Modülleri**
 - `rpmsg-net/rpmsg_net.ko`
 
-### 3.6. Hedef Ortamın Yapılandırılması (Hedef Kart Üzerinde)
+### 3.6. Hedef Ortamı Yapılandırma (Hedef Kartta)
 
-Öncelikle, Zenoh R5F IPC varyantı firmware'ini olması gereken konuma aktaracağız (bu örnekte publisher, R5F çekirdeğinde yer alacaktır).
+Önce Zenoh R5F IPC varyantı firmware'ini yükleyin. Bu örnekte publisher, R5F çekirdeği üzerinde çalışır.
 
-(Aktarılan binary dosyalarının hedef kartınızın home dizininde bulunduğunu varsayarak), firmware'i kopyalayın:
+Aktarılan ikili dosyaların kart üzerinde ana dizininizde (home directory) olduğunu varsayarak firmware'i kopyalayın:
 
 ```bash
 sudo cp z_pub.out /lib/firmware/
 ```
 
 <Note>
-/lib/firmware, kernel firmware loader'ının bir dosya adı aldığında firmware binary dosyalarını kontrol ettiği
-hard-coded dizindir.
+`/lib/firmware`, çekirdeğin firmware yükleyicisine yalnızca bir dosya adı verildiğinde aradığı bir dizindir.
 </Note>
 
-rpmsg_net modülünü kernel'e yükleyin:
+`rpmsg_net` modülünü yükleyin:
 
 ```bash
 sudo insmod rpmsg_net.ko
 ```
 
-rpmsg0 modülünü bir ağ arayüzü olarak tanımlayın:
+R5F firmware'ini `remoteproc` aracılığıyla başlatın:
 
 ```bash
 sudo sh -c 'echo z_pub.out > /sys/class/remoteproc/remoteproc3/firmware'
 sudo sh -c 'echo start > /sys/class/remoteproc/remoteproc3/state'
 ```
 
-Arayüz için ağ ayarlarını yapılandırın:
+Sanal arayüzü yapılandırın:
 
 ```bash
 sudo ip addr add 192.168.200.2/30 dev rpmsg0
@@ -272,40 +336,65 @@ sudo ip link set rpmsg0 up
 sudo ip link set rpmsg0 multicast on
 ```
 
-Peer modunu kullanıyorsanız (bu örnekte gösterildiği gibi), multicast routing kuralını ekleyin:
+Peer modunu kullanıyorsanız (bu örnekte olduğu gibi), multicast rotasını ekleyin:
 
 ```bash
 sudo ip route add 224.0.0.0/4 dev rpmsg0
 ```
 
-Bu komut, tüm multicast trafiğinin (`224.0.0.0/4` IP bloğu) `rpmsg0` ağ arayüzü üzerinden yönlendirilmesini sağlar. Zenoh, IPC bağlantısı üzerinden peer-to-peer discovery için multicast'e dayanır.
+Bu komut, tüm multicast trafiğini (`224.0.0.0/4` bloğu) `rpmsg0` arayüzüne yönlendirir. Zenoh, IPC bağlantısı üzerinden
+eşler arası (peer-to-peer) keşif için multicast'e dayanır.
 
-### 3.7. Test Etme (Hedef Kart Üzerinde)
+<Note>
+Sıra önemlidir: `rpmsg0`, yalnızca R5F firmware'i açılıp `rpmsg-enet` servisini duyurduktan sonra var olur; bu yüzden
+`insmod` ve `remoteproc start` önce gelmelidir. Arayüzü çok erken yapılandırırsanız `ip addr add` komutu
+`Cannot find device "rpmsg0"` hatasıyla başarısız olur.
+</Note>
 
-Hedef kart üzerinde iki ayrı terminal oturumu açın.
+### 3.7. Test Etme (Hedef Kartta)
 
-Terminal 1'de (Subscriber), şunu çalıştırın:
+R5F firmware'ini publisher olarak çalışır durumda tutun ve Linux tarafında bir subscriber çalıştırın. Kart üzerindeki bir
+terminalde:
 
 ```bash
-./z_sub -m peer -l "udp/224.0.0.224:7446#iface=rpmsg0" -k "t3/pub/data"
+./z_sub -m peer -l "udp/224.0.0.224:7446#iface=rpmsg0" -k "t3/pub/**"
 ```
 
-Terminal 2'de, şunu çalıştırın:
+İkinci bir terminalde R5F trace tamponunu okuyun:
 
 ```bash
 sudo cat /sys/kernel/debug/remoteproc/remoteproc3/trace0
 ```
 
-Bu komut Zenoh R5F firmware loglarını gösterir. Şuna benzer bir çıktı görürseniz:
+R5F üzerindeki `DebugP_log()` bu tampona yazar. Bağlantı kurulduğunda, ağ başlatma satırlarının ardından yayınlanan her
+örnek (sample) için bir satır görmelisiniz:
 
-```bash
-'Hello from TI AM67A R5F!'
 ```
-Tebrikler! R5F ve A53 çekirdeğiniz başarılı bir iletişim kuruyor!
+[zenoh_net_rpmsg] RPMsg netif up, IP: 192.168.200.1
+[zenoh_net_rpmsg] Network ready (IP: 192.168.200.1)
+[z_pub] IP: 192.168.200.1  mode: peer  keyexpr: t3/pub/data
+[z_pub] Publishing on 't3/pub/data' every 1000 ms...
+[z_pub] Put '[   0] Hello from TI AM67A R5F!'
+[z_pub] Put '[   1] Hello from TI AM67A R5F!'
+```
 
-## 4. Bölüm 2: WiFi Ağı Üzerinden Zincir Haberleşme
+Linux tarafında subscriber, alınan her örneği key expression'ı ve payload'ıyla birlikte yazdırır:
 
-Bu örnek senaryo, WiFi ağı üzerinden 2 ayrı TI AM67A işlemcisinin R5F çekirdekleri arasında 5 node'lu bir haberleşme köprüsü oluşturmayı kapsar. Bu kılavuzda 2 adet T3 Gemstone O1 kartı ve bir bilgisayar kullanılmaktadır.
+```
+[z_sub] >> ('t3/pub/data': '[   0] Hello from TI AM67A R5F!')
+[z_sub] >> ('t3/pub/data': '[   1] Hello from TI AM67A R5F!')
+```
+
+Her iki taraf da aynı sayaç değerlerini gösteriyorsa, R5F ve A53 çekirdekleriniz başarıyla haberleşiyor demektir.
+
+## 4. Bölüm 2: IP Ağı Üzerinden Zincir Haberleşme
+
+Bu örnek, **iki** T3 Gemstone O1 kartı ile bir bilgisayar arasında 5 düğümlü bir zincir kurar. Her kart, R5F çekirdeğini
+ve A53 tarafındaki router'ını katar; bilgisayar ise iki kartı birleştiren üçüncü bir router çalıştırır.
+
+Bölüm 2, doğrudan peer keşfi yerine Zenoh **router**'larını kullandığından, kartlar bilgisayarla aynı IP ağında olmalıdır.
+Kartları ya Ethernet/WiFi ile aynı alt ağa (subnet) bağlayın ya da devam etmeden önce bir WiFi erişim noktasına bağlayın —
+bu kılavuz WiFi ilişkilendirmesinin (association) kendisini kapsamaz.
 
 <Frame caption="Aşağıdaki örneğin görselleştirmesi.">
   <img src="/images/zenoh_part2_data_flow.png" />
@@ -313,65 +402,79 @@ Bu örnek senaryo, WiFi ağı üzerinden 2 ayrı TI AM67A işlemcisinin R5F çek
 
 ### 4.1. Başlamadan Önce
 
-Bunun çalışması için kaynak kodda birkaç değişiklik yapmamız gerekiyor. Bölüm 1'deki ile tamamen aynı çalışma
-dizinine sahip olduğunuzu varsayarak:
+Firmware modu bir **derleme zamanı** sabitidir; bu nedenle peer modundan client moduna geçmek, yeniden derleme ve `.out`
+dosyalarının yeniden yüklenmesini gerektirir. Yalnızca kaynağı değiştirmek yeterli değildir; siz eski ikili dosyayı
+değiştirene kadar kart onu çalıştırmaya devam eder.
 
-- `[ust_dizinin_konumu]/sdk/zenoh-pico/examples/ti_am67a/z_sub.c`
-- `[ust_dizinin_konumu]/sdk/zenoh-pico/examples/ti_am67a/z_pub.c`
+Her iki dosyayı da düzenleyin:
 
-Bu dosyaları açın ve her ikisinde de aşağıdaki satırların böyle olduğundan emin olun:
+- `zenoh-pico/examples/ti_am67a/z_sub.c`
+- `zenoh-pico/examples/ti_am67a/z_pub.c`
+
+ve şunu ayarlayın:
 
 ```c
 #define CLIENT_OR_PEER 0
 #if CLIENT_OR_PEER == 0
-#define ZENOH_MODE "client"
+#define ZENOH_MODE    "client"
 #define ZENOH_LOCATOR "udp/192.168.200.2:7447"
 ```
 
-Şimdi Zenoh firmware'lerini derleyin ve `z_sub.out` dosyasını elinizdeki kartlardan birine gönderin. Bu, subscriber
-kartınız olacaktır. `z_pub.out` dosyasını diğer karta gönderin, bu da publisher kartınız olacaktır. Ayrıntılı
-derleme kılavuzu için [Bölüm 1](#3-bölüm-1-ipc-üzerinden-noktadan-noktaya-haberleşme)'e bakın.
+`192.168.200.2`, rpmsg bağlantısının Linux tarafıdır; bu nedenle R5F kendi kartında çalışan router'a bağlanır. Firmware'i
+yeniden derleyin, ardından `z_sub.out` dosyasını bir karta (subscriber), `z_pub.out` dosyasını ise diğerine (publisher)
+gönderin. Tam derleme prosedürü için
+[Bölüm 1](#3-bölüm-1-rpmsg-bağlantısı-üzerinden-2-düğümlü-haberleşme) bölümüne bakın.
 
-### 4.2. Zenoh Router'larının İndirilmesi ve Çıkarılması
+### 4.2. Zenoh Router'larını İndirme ve Çıkarma
 
-Ana bilgisayarınıza uygun 1.9.0 sürümünü bu repository'den indirin ve zip dosyasından çıkarın:
-[github.com/eclipse-zenoh/zenoh/releases](https://github.com/eclipse-zenoh/zenoh/releases)
+Her makineye uyan bağımsız (standalone) Zenoh 1.9.0 sürümünü
+[github.com/eclipse-zenoh/zenoh/releases](https://github.com/eclipse-zenoh/zenoh/releases) adresinden indirin.
 
-Bunun ardından, doğru Zenoh sürümünü kartınıza doğrudan indirmek için her iki T3 Gemstone O1 kartınızda da şu komutları
-çalıştırabilirsiniz:
+Bilgisayarda, kendi platformunuza uygun arşivi seçin. Her Gemstone kartında:
 
 ```bash
 wget https://github.com/eclipse-zenoh/zenoh/releases/download/1.9.0/zenoh-1.9.0-aarch64-unknown-linux-gnu-standalone.zip
 unzip zenoh-1.9.0-aarch64-unknown-linux-gnu-standalone.zip
 ```
 
-### 4.3. Tüm Sistemin Ayağa Kaldırılması
-
 <Warning>
-Devam etmeden önce, lütfen kartlarınızın IP adreslerine bilgisayarınızın firewall'unda izin verin. Aksi takdirde
-firewall'unuz Zenoh paketlerinin ağ üzerinden geçmesine izin vermeyecektir.
+`aarch64-unknown-linux-gnu` arşivi **glibc**'ye karşı derlenmiştir. Gemstone kök dosya sistemi ise musl tabanlıdır; bu
+nedenle bu ikili dosya, eksik yükleyici (missing-loader) hatasıyla başlatılamayabilir.
 </Warning>
 
-**Router'ın Bilgisayarda Başlatılması**
+### 4.3. Tüm Kurulumu Ayağa Kaldırma
 
-Öncelikle ana bilgisayarınızda, github repository'sinden indirdiğiniz klasöre gidin. Ardından şu komutu çalıştırın:
+<Warning>
+Kartların IP adreslerine bilgisayarınızın güvenlik duvarında (firewall) izin verin. Aksi halde güvenlik duvarı Zenoh
+paketlerini düşürür.
+</Warning>
+
+#### 4.3.1. Bilgisayarda Router'ı Başlatma
+
+Çıkarılan sürüm dizininden:
 
 ```bash
 ./zenohd -l tcp/0.0.0.0:7447
 ```
 
-#### 4.3.1. Publisher Kartının Başlatılması
+#### 4.3.2. Publisher Kartını Başlatma
 
-Zenoh Router'ı ayağa kaldırmak için şu komutları çalıştırın:
+Kart tarafındaki router'ı, bilgisayara bağlanacak şekilde yapılandırılmış olarak başlatın:
 
 ```bash
 cd zenoh-1.9.0-aarch64-unknown-linux-gnu-standalone/
-./zenohd -l udp/0.0.0.0:7447 -e tcp/<ANA_BILGISAYAR_IP>:7447
+./zenohd -l udp/0.0.0.0:7447 -e tcp/<YOUR_COMPUTER_IP>:7447
 ```
 
-Şimdi publisher firmware'ini (`z_pub.out`) başlatın:
+<Note>
+`rpmsg0` henüz yapılandırılmamışsa `zenohd -l udp/192.168.200.2:7447` komutu `EADDRNOTAVAIL` (os error 99) hatasıyla
+başarısız olur. Ya önce arayüzü yapılandırın ya da yukarıda gösterildiği gibi `0.0.0.0` üzerinde dinleyin.
+</Note>
+
+Ardından publisher firmware'ini başlatın:
 
 ```bash
+sudo cp /home/gemstone/z_pub.out /lib/firmware
 sudo insmod /home/gemstone/rpmsg_net.ko
 sudo sh -c 'echo z_pub.out > /sys/class/remoteproc/remoteproc3/firmware'
 sudo sh -c 'echo start > /sys/class/remoteproc/remoteproc3/state'
@@ -379,18 +482,17 @@ sudo ip addr add 192.168.200.2/30 dev rpmsg0
 sudo ip link set rpmsg0 up
 ```
 
-#### 4.3.2. Subscriber Kartının Başlatılması
+#### 4.3.3. Subscriber Kartını Başlatma
 
-Zenoh Router'ı ayağa kaldırmak için şu komutları çalıştırın:
+Aynı diziyi ikinci kartta tekrarlayın, `z_pub.out` yerine `z_sub.out` kullanın:
 
 ```bash
 cd zenoh-1.9.0-aarch64-unknown-linux-gnu-standalone/
-./zenohd -l udp/0.0.0.0:7447 -e tcp/<ANA_BILGISAYAR_IP>:7447
+./zenohd -l udp/0.0.0.0:7447 -e tcp/<YOUR_COMPUTER_IP>:7447
 ```
 
-Şimdi subscriber firmware'ini (`z_sub.out`) başlatın:
-
 ```bash
+sudo cp /home/gemstone/z_sub.out /lib/firmware
 sudo insmod /home/gemstone/rpmsg_net.ko
 sudo sh -c 'echo z_sub.out > /sys/class/remoteproc/remoteproc3/firmware'
 sudo sh -c 'echo start > /sys/class/remoteproc/remoteproc3/state'
@@ -400,16 +502,32 @@ sudo ip link set rpmsg0 up
 
 ### 4.4. Doğrulama
 
-Şimdi subscriber kart üzerinde şu komutu çalıştırarak sistemin çalışıp çalışmadığını doğrulayabiliriz:
+Subscriber kartında R5F trace tamponunu okuyun:
 
 ```bash
 sudo cat /sys/kernel/debug/remoteproc/remoteproc3/trace0
 ```
 
-Eğer şuna benzer bir çıktı görürseniz:
+Çalışan bir kurulumda, uzak kartın publisher'ından gelen örnekler görünür:
 
 ```
-'Hello from TI AM67A R5F!'
+[zenoh_net_rpmsg] Network ready (IP: 192.168.200.1)
+[z_sub] IP: 192.168.200.1  mode: client  keyexpr: t3/pub/**
+[z_sub] Waiting for data on 't3/pub/**'...
+[z_sub] >> ('t3/pub/data': '[  42] Hello from TI AM67A R5F!')
 ```
-Tebrikler! Publisher kartınızın R5F çekirdeği bu mesajı başarıyla oluşturdu ve
-bu mesaj 3 Zenoh client'ı üzerinden geçerek sonunda subscriber'ın R5F çekirdeği tarafından alındı!
+
+Sayaçlar ilerliyorsa, publisher'ın R5F çekirdeği mesajı oluşturmuş, mesaj üç Zenoh router'ından (publisher kartı,
+bilgisayar, subscriber kartı) geçmiş ve subscriber'ın R5F çekirdeği onu almış demektir.
+
+## 5. Sorun Giderme
+
+| Belirti | Olası neden | Çözüm |
+| --- | --- | --- |
+| `Cannot find device "rpmsg0"` | Arayüz, firmware açılmadan önce yapılandırılmış | Önce `remoteproc`'u başlatın, ardından arayüzü yapılandırın |
+| `RPMessage_waitForLinuxReady timed out` | Linux `remoteproc` başlatılmamış veya device-tree/VRING uyuşmazlığı | Firmware yüklemesini ve VRING carveout adresini `example_ipc.syscfg` ile karşılaştırarak kontrol edin |
+| `zenohd`, `EADDRNOTAVAIL` ile çıkıyor | `rpmsg0` henüz bir adrese sahip değil | `rpmsg0`'ı yapılandırın veya `0.0.0.0` üzerinde dinleyin |
+| Firmware, kaynak değişikliğinin hiçbir etkisi olmamış gibi davranıyor | `CLIENT_OR_PEER` derleme zamanında belirlenir | Yeniden derleyin ve `.out` dosyasını yeniden yükleyin |
+| IPC üzerinden büyük mesajlar düşüyor | Batch boyutu 478 baytlık MTU'yu aşıyor | `-DBATCH_MULTICAST_SIZE=128` ile derleyin |
+| `z_sub` peer modunda hiçbir şey görmüyor | Multicast rotası eksik | `sudo ip route add 224.0.0.0/4 dev rpmsg0` |
+| `z_pub.out` başlatıldıktan hemen sonra `z_open` başarısız oluyor| zenoh-pico, açık bir arayüz belirtilmeden `rp0` multicast grubuna bağlanamıyor veya katılamıyor | `z_pub.c` içindeki `ZENOH_LOCATOR` makrosuna zenoh-pico metadata'sı `#iface=rp0` ekleyin (Örnek: `udp/224.0.0.224:7446#iface=rp0`)

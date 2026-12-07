@@ -25,7 +25,9 @@ Bölüm bitiminde aşağıdaki konularda deneyim kazanacaksınız.
   <img style={{height: "300px", width: "auto"}} className="rounded-lg" noZoom src="/images/under-construction.png" />
 </Frame>
 
-Kurulum için ihtiyaç duyulan donanımlar aşağıda belirtilmiştir.
+Kutu içerisinden yalnızca T3 Gemstone O1 geliştirme kartı ve Wi-Fi anteni çıkmaktadır.
+
+Kurulum için ihtiyaç duyulan ve kutu içeriğine dahil olmayan donanımlar aşağıda belirtilmiştir.
 
 <AccordionGroup>
 
@@ -263,7 +265,9 @@ için kullanılmaktadır.
       ağına bağlanmasını isterseniz "Configure wireless LAN" isimli seçeneği işaretleyerek WIFI bağlantı adını ve
       şifresini giriniz.
 
-        <Warning>Dikkat: Wifi bağlantı adını (Access Point Name) ve şifresini doğru girdiğinize emin olunuz.</Warning>
+        <Warning>Dikkat: Wifi bağlantı adını (Access Point Name) ve şifresini doğru girdiğinize emin olunuz.
+        Ayrıca kart ile birlikte gönderilen Wi-Fi antenini GPIO pinlerine en yakın olan J19 konnektörüne
+        takmayı unutmayınız ([Wi-Fi Bağlantısı](./quickstart#2-5-wi-fi-bağlantısı)).</Warning>
 
     * Son olarak **Set locale settings** seçeneğini işaretleyerek Gemstone kartın klavye dilini seçiniz.
 
@@ -350,8 +354,8 @@ hareketli bir platform üzerinde kartınızı kullanacaksanız eMMC tercih edilm
 
 ### 1.4. Kartı bilgisayara bağla
 
-Aşağıdaki fotoğrafta gösterildiği şekilde kutu içerisinden çıkan Usb Type-C ve ethernet kablosunu
-bilgisayarınıza ve Geliştirme kartınıza bağladıktan sonra kartı keşfetmek için hazırsınız!
+Aşağıdaki fotoğrafta gösterildiği şekilde Usb Type-C ve ethernet kablosunu bilgisayarınıza ve
+Geliştirme kartınıza bağladıktan sonra kartı keşfetmek için hazırsınız!
 
 <Frame caption="Kartın bilgisayara bağlanması">
   <img className="rounded-lg" src="/images/o1-board/10-ethernet-typec.png" />
@@ -548,6 +552,16 @@ sudo apt update && sudo apt upgrade
 ```
 
 ### 2.5. Wi-Fi Bağlantısı
+
+<Warning>
+Wi-Fi bağlantısı için kart ile birlikte gönderilen anteni, kartın kenarındaki anten konnektörlerinden
+**GPIO pinlerine (40-pin genişletme konnektörü) en yakın olan J19 konnektörüne** takınız. Anten başka bir
+konnektöre takılırsa Wi-Fi sinyali zayıf olabilir veya kablosuz ağlar hiç görünmeyebilir.
+</Warning>
+
+<Frame caption="Wi-Fi anten konnektörü (J19)">
+  <img className="rounded-lg" src="/images/o1-board/40-wifi-antenna-tr.jpg" />
+</Frame>
 
 Kurulum esnasında değil de kurulum yapıldıktan sonra geliştirme kartını yeni bir wifi ağına dahil etmek isterseniz 
 yukarıdaki yöntemlerden herhangi biri ile karta bağlanarak Terminal açınız ve `sudo nmtui` komutunu

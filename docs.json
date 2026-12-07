@@ -2,7 +2,10 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "maple",
   "name": "T3 Foundation Gemstone Project",
-  "favicon": "/logo/favicon.png",
+  "favicon": {
+    "light": "/logo/favicon.png",
+    "dark": "/logo/favicon-dark.png"
+  },
   "description": "T3 Gemstone Development Boards",
   "colors": {
     "primary": "#AD152A",
@@ -108,6 +111,18 @@
                     ]
                   },
                   {
+                    "group": "Kamera ISP SDK",
+                    "pages": [
+                      "tr/boards/o1/isp/introduction",
+                      "tr/boards/o1/isp/build",
+                      "tr/boards/o1/isp/installation",
+                      "tr/boards/o1/isp/usage",
+                      "tr/boards/o1/isp/sensors",
+                      "tr/boards/o1/isp/adding-a-sensor",
+                      "tr/boards/o1/isp/tuning"
+                    ]
+                  },
+                  {
                     "group": "Yapay Zeka",
                     "pages": [
                       "tr/boards/o1/ai/introduction",
@@ -126,6 +141,21 @@
                           "tr/boards/o1/ai/libraries/mathlib",
                           "tr/boards/o1/ai/libraries/vxlib",
                           "tr/boards/o1/ai/libraries/dsplib"
+                        ]
+                      },
+                      {
+                        "group": "AI Hızlandırıcılar",
+                        "pages": [
+                          {
+                            "group": "DeepX",
+                            "pages": [
+                              "tr/boards/o1/ai/deepx/introduction",
+                              "tr/boards/o1/ai/deepx/installation",
+                              "tr/boards/o1/ai/deepx/usage",
+                              "tr/boards/o1/ai/deepx/examples",
+                              "tr/boards/o1/ai/deepx/troubleshooting"
+                            ]
+                          }
                         ]
                       }
                     ]
@@ -167,8 +197,31 @@
               "tr/projects/swupdate",
               "tr/projects/mediabox",
               "tr/projects/firewall",
-              "tr/projects/hotspot",
               "tr/projects/zenoh",
+              "tr/projects/hotspot",
+              "tr/projects/homeassistant",
+              {
+                "group": "Mesh Ağ",
+                "pages": [
+                  "tr/projects/mesh-network/overview",
+                  "tr/projects/mesh-network/setup",
+                  "tr/projects/mesh-network/verification"
+                ]
+              },
+              {
+                "group": "UGV ROS",
+                "pages": [
+                  "tr/projects/ugv-ros/overview",
+                  "tr/projects/ugv-ros/installation",
+                  "tr/projects/ugv-ros/hardware",
+                  "tr/projects/ugv-ros/safety",
+                  "tr/projects/ugv-ros/field-test",
+                  "tr/projects/ugv-ros/usage",
+                  "tr/projects/ugv-ros/simulation",
+                  "tr/projects/ugv-ros/network",
+                  "tr/projects/ugv-ros/architecture"
+                ]
+              },
               {
                 "group": "Teknofest",
                 "pages": [
@@ -201,6 +254,31 @@
               "tr/guides/medium",
               "tr/guides/advanced",
               "tr/guides/end"
+            ]
+          },
+          {
+            "group": "Yarışmalar",
+            "icon": "trophy",
+            "pages": [
+              {
+                "group": "T3 Gemstone Challenge",
+                "pages": [
+                  {
+                    "group": "Edge AI",
+                    "pages": [
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/overview",
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/participation",
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/task",
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/evaluation",
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/final",
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/ethics",
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/getting-started",
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/remote-access",
+                      "tr/competitions/t3-gemstone-challenge/edge-ai/test-set-formats"
+                    ]
+                  }
+                ]
+              }
             ]
           },
           {
@@ -282,6 +360,18 @@
                     ]
                   },
                   {
+                    "group": "Camera ISP SDK",
+                    "pages": [
+                      "en/boards/o1/isp/introduction",
+                      "en/boards/o1/isp/build",
+                      "en/boards/o1/isp/installation",
+                      "en/boards/o1/isp/usage",
+                      "en/boards/o1/isp/sensors",
+                      "en/boards/o1/isp/adding-a-sensor",
+                      "en/boards/o1/isp/tuning"
+                    ]
+                  },
+                  {
                     "group": "Edge AI",
                     "pages": [
                       "en/boards/o1/ai/introduction",
@@ -300,6 +390,21 @@
                           "en/boards/o1/ai/libraries/mathlib",
                           "en/boards/o1/ai/libraries/vxlib",
                           "en/boards/o1/ai/libraries/dsplib"
+                        ]
+                      },
+                      {
+                        "group": "AI Accelerators",
+                        "pages": [
+                          {
+                            "group": "DeepX",
+                            "pages": [
+                              "en/boards/o1/ai/deepx/introduction",
+                              "en/boards/o1/ai/deepx/installation",
+                              "en/boards/o1/ai/deepx/usage",
+                              "en/boards/o1/ai/deepx/examples",
+                              "en/boards/o1/ai/deepx/troubleshooting"
+                            ]
+                          }
                         ]
                       }
                     ]
@@ -341,8 +446,31 @@
               "en/projects/swupdate",
               "en/projects/mediabox",
               "en/projects/firewall",
-              "en/projects/hotspot",
               "en/projects/zenoh",
+              "en/projects/hotspot",
+              "en/projects/homeassistant",
+              {
+                "group": "Mesh Network",
+                "pages": [
+                  "en/projects/mesh-network/overview",
+                  "en/projects/mesh-network/setup",
+                  "en/projects/mesh-network/verification"
+                ]
+              },
+              {
+                "group": "UGV ROS",
+                "pages": [
+                  "en/projects/ugv-ros/overview",
+                  "en/projects/ugv-ros/installation",
+                  "en/projects/ugv-ros/hardware",
+                  "en/projects/ugv-ros/safety",
+                  "en/projects/ugv-ros/field-test",
+                  "en/projects/ugv-ros/usage",
+                  "en/projects/ugv-ros/simulation",
+                  "en/projects/ugv-ros/network",
+                  "en/projects/ugv-ros/architecture"
+                ]
+              },
               {
                 "group": "Teknofest",
                 "pages": [
